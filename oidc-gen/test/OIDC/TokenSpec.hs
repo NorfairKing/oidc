@@ -49,6 +49,23 @@ spec = do
       unverifiedIssuer (LB.toStrict (encodeCompact token))
         `shouldBe` Just (Issuer "https://sts.example.com")
 
+    -- GitLab's subjects contain a colon but do not parse as a URI, because
+    -- an underscore cannot be part of a URI scheme.
+    it "reads the issuer of a token whose subject has a colon but is no URI" $ do
+      (key, _) <- generateEdDSAKeyPair
+      let payload = case JSON.toJSON (aClaimsSet "whoever") of
+            JSON.Object object ->
+              JSON.Object (KeyMap.insert "sub" (JSON.String "project_path:group/project:ref_type:branch:ref:main") object)
+            other -> other
+      errOrToken <-
+        runJOSE $
+          signJWT key (newJWSHeader ((), algorithmJoseAlg EdDSA) & kid ?~ HeaderParam () aKid) payload
+      token <- case errOrToken of
+        Left (err :: JWTError) -> expectationFailure (show err)
+        Right token -> pure token
+      unverifiedIssuer (LB.toStrict (encodeCompact token))
+        `shouldBe` Just (Issuer "https://sts.example.com")
+
     it "reads no issuer out of something that is not a token" $
       unverifiedIssuer "not a token at all" `shouldBe` Nothing
 
@@ -117,6 +134,23 @@ spec = do
       token <- signToken key RS256 (aClaimsSet "//example.com/sandbox/s1")
       fmap claimsSubject (verifyToken aVerification publicKey aNow token)
         `shouldBe` Right "//example.com/sandbox/s1"
+
+    -- GitLab's subjects contain a colon but do not parse as a URI, because
+    -- an underscore cannot be part of a URI scheme.
+    it "accepts a token whose subject has a colon but is no URI" $ do
+      (key, publicKey) <- generateEdDSAKeyPair
+      let payload = case JSON.toJSON (aClaimsSet "whoever") of
+            JSON.Object object ->
+              JSON.Object (KeyMap.insert "sub" (JSON.String "project_path:group/project:ref_type:branch:ref:main") object)
+            other -> other
+      errOrToken <-
+        runJOSE $
+          signJWT key (newJWSHeader ((), algorithmJoseAlg EdDSA) & kid ?~ HeaderParam () aKid) payload
+      token <- case errOrToken of
+        Left (err :: JWTError) -> expectationFailure (show err)
+        Right token -> pure token
+      fmap claimsSubject (verifyToken aVerification publicKey aNow token)
+        `shouldBe` Right "project_path:group/project:ref_type:branch:ref:main"
 
     -- The token id is the only thing that tells two tokens of one workload
     -- apart, since everything else about them is the same.

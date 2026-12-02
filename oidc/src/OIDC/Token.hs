@@ -42,7 +42,6 @@ import Crypto.JWT
     claimIat,
     claimIss,
     claimJti,
-    claimSub,
     decodeCompact,
     defaultJWTValidationSettings,
     issuerPredicate,
@@ -146,8 +145,15 @@ claimsLifetime claims = diffUTCTime (claimsExpiry claims) (claimsIssuedAt claims
 --
 -- Keeping the whole object beside the registered claims is what jose calls a
 -- subtype.
+--
+-- The subject is read here rather than by jose, because jose insists that a
+-- subject with a colon in it is a URI, and GitLab's are not: they start with
+-- @project_path:@, and an underscore cannot be part of a URI scheme.
+-- jose checks nothing about the subject, so its 'ClaimsSet' is never shown
+-- one.
 data RawClaims = RawClaims
   { rawClaimsRegistered :: !ClaimsSet,
+    rawClaimsSubject :: !(Maybe Text),
     rawClaimsAll :: !(Map Text JSON.Value)
   }
 
@@ -161,7 +167,8 @@ instance JSON.FromJSON RawClaims where
   parseJSON value =
     flip (JSON.withObject "RawClaims") value $ \object ->
       RawClaims
-        <$> JSON.parseJSON value
+        <$> JSON.parseJSON (JSON.Object (KeyMap.delete "sub" object))
+        <*> object JSON..:? "sub"
         <*> pure (Map.mapKeys Key.toText (KeyMap.toMap object))
 
 -- | The issuer a token says it has, before anything has checked that the
@@ -182,8 +189,8 @@ unverifiedIssuer token = do
   payloadBytes <- case BA.convertFromBase BA.Base64URLUnpadded (TE.encodeUtf8 payloadSegment) of
     Left (_ :: String) -> Nothing
     Right payloadBytes -> Just (payloadBytes :: SB.ByteString)
-  claims <- JSON.decodeStrict @ClaimsSet payloadBytes
-  Issuer . review stringOrUri <$> view claimIss claims
+  claims <- JSON.decodeStrict @RawClaims payloadBytes
+  Issuer . review stringOrUri <$> view claimIss (rawClaimsRegistered claims)
 
 decodeToken :: SB.ByteString -> Either Refusal SignedJWT
 decodeToken token =
@@ -252,9 +259,9 @@ verifyToken verification key now signedJWT = do
     Just maximumLifetime
       | lifetime > maximumLifetime -> Left (RefusalLivesTooLong lifetime maximumLifetime)
     _ -> Right ()
-  subject <- case view claimSub registered of
+  subject <- case rawClaimsSubject rawClaims of
     Nothing -> Left RefusalHasNoSubject
-    Just subject -> Right (review stringOrUri subject)
+    Just subject -> Right subject
   pure
     Claims
       { claimsIssuer = issuer,
