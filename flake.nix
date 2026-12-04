@@ -19,7 +19,6 @@
     opt-env-conf.flake = false;
     hopinion.url = "github:NorfairKing/hopinion";
     hopinion.flake = false;
-    release-to-hackage.url = "github:NorfairKing/release-to-hackage";
     marginalia.url = "github:NorfairKing/marginalia";
   };
 
@@ -36,7 +35,6 @@
     , opt-env-conf
     , hopinion
     , marginalia
-    , release-to-hackage
     }:
     let
       system = "x86_64-linux";
@@ -78,16 +76,6 @@
       overlays.default = import ./nix/overlay.nix;
       packages.${system} = {
         default = pkgs.haskellPackages.oidc;
-        # Uploads exactly those packages whose version is not on Hackage yet,
-        # so a push that bumps no version releases nothing. Run from master
-        # by the deploy job in nix-ci.nix.
-        #
-        # oidc-e2e is left out: it is the driver the NixOS test runs, it is
-        # of no use to anybody who is not running that test, and nothing
-        # depends on it.
-        release-to-hackage = release-to-hackage.lib.${system}.makeHackageRelease {
-          packages = removeAttrs pkgs.haskellPackages.oidcPackages [ "oidc-e2e" ];
-        };
       };
       checks.${system} = {
         # The test suite depends on the library, so this builds and tests both
