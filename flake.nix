@@ -2,7 +2,8 @@
   description = "oidc";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
+    nixpkgs-26_05.url = "github:NixOS/nixpkgs/nixos-26.05";
     pre-commit-hooks.url = "github:cachix/pre-commit-hooks.nix";
     weeder-nix.url = "github:NorfairKing/weeder-nix";
     weeder-nix.flake = false;
@@ -25,6 +26,7 @@
   outputs =
     { self
     , nixpkgs
+    , nixpkgs-26_05
     , pre-commit-hooks
     , weeder-nix
     , validity
@@ -38,7 +40,7 @@
     }:
     let
       system = "x86_64-linux";
-      pkgs = import nixpkgs {
+      pkgsFor = nixpkgs: import nixpkgs {
         inherit system;
         # The packages here are all rights reserved, which nixpkgs calls
         # unfree and refuses to evaluate without this.
@@ -54,6 +56,7 @@
           (import (hopinion + "/nix/overlay.nix"))
         ];
       };
+      pkgs = pkgsFor nixpkgs;
       # Only .nix files, and never the cabal2nix-generated ones, which the nix
       # linters have no say over.
       nixSources = pkgs.lib.cleanSourceWith {
@@ -87,6 +90,9 @@
         };
       };
       checks.${system} = {
+        # The test suite depends on the library, so this builds and tests both
+        # against the previous nixpkgs release.
+        backward-compatibility-nixpkgs-26_05 = (pkgsFor nixpkgs-26_05).haskellPackages.oidc-gen;
         library = self.packages.${system}.default;
         tests = pkgs.haskellPackages.oidc-gen;
         # Everything else signs its own tokens with keys it generated. This

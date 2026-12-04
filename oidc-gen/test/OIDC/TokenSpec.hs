@@ -6,7 +6,7 @@ module OIDC.TokenSpec (spec) where
 
 import Control.Lens ((&), (.~), (?~))
 import Control.Monad (void)
-import Crypto.JOSE.Header (HeaderParam (..), kid)
+import Crypto.JOSE.Header (HeaderParam (..), getProtected, kid)
 import Crypto.JWT
   ( JWTError (..),
     NumericDate (..),
@@ -59,7 +59,7 @@ spec = do
             other -> other
       errOrToken <-
         runJOSE $
-          signJWT key (newJWSHeader ((), algorithmJoseAlg AlgorithmEdDSA) & kid ?~ HeaderParam () aKid) payload
+          signJWT key (newJWSHeader (getProtected, algorithmJoseAlg AlgorithmEdDSA) & kid ?~ HeaderParam getProtected aKid) payload
       token <- case errOrToken of
         Left (err :: JWTError) -> expectationFailure (show err)
         Right token -> pure token
@@ -145,7 +145,7 @@ spec = do
             other -> other
       errOrToken <-
         runJOSE $
-          signJWT key (newJWSHeader ((), algorithmJoseAlg AlgorithmEdDSA) & kid ?~ HeaderParam () aKid) payload
+          signJWT key (newJWSHeader (getProtected, algorithmJoseAlg AlgorithmEdDSA) & kid ?~ HeaderParam getProtected aKid) payload
       token <- case errOrToken of
         Left (err :: JWTError) -> expectationFailure (show err)
         Right token -> pure token
@@ -181,7 +181,7 @@ spec = do
             other -> other
       errOrToken <-
         runJOSE $
-          signJWT key (newJWSHeader ((), algorithmJoseAlg AlgorithmEdDSA) & kid ?~ HeaderParam () aKid) payload
+          signJWT key (newJWSHeader (getProtected, algorithmJoseAlg AlgorithmEdDSA) & kid ?~ HeaderParam getProtected aKid) payload
       token <- case errOrToken of
         Left (err :: JWTError) -> expectationFailure (show err)
         Right token -> pure token
@@ -359,7 +359,7 @@ spec = do
 
     it "reads no key out of a token that names none" $ do
       (key, _) <- generateEdDSAKeyPair
-      errOrToken <- runJOSE (signClaims key (newJWSHeader ((), algorithmJoseAlg AlgorithmEdDSA)) (aClaimsSet "whoever"))
+      errOrToken <- runJOSE (signClaims key (newJWSHeader (getProtected, algorithmJoseAlg AlgorithmEdDSA)) (aClaimsSet "whoever"))
       token <- case errOrToken of
         Left (err :: JWTError) -> expectationFailure (show err)
         Right token -> pure token

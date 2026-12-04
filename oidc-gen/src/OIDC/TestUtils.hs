@@ -20,7 +20,7 @@ module OIDC.TestUtils
 where
 
 import Control.Lens (set, view, (&), (?~))
-import Crypto.JOSE.Header (HeaderParam (..), kid)
+import Crypto.JOSE.Header (HeaderParam (..), getProtected, kid)
 import Crypto.JOSE.JWK (KeyMaterialGenParam (..), OKPCrv (..), asPublicKey, genJWK, jwkKid)
 import Crypto.JWT
   ( ClaimsSet,
@@ -89,7 +89,7 @@ signToken key algorithm claims = do
     runJOSE $
       signClaims
         key
-        (newJWSHeader ((), algorithmJoseAlg algorithm) & kid ?~ HeaderParam () aKid)
+        (newJWSHeader (getProtected, algorithmJoseAlg algorithm) & kid ?~ HeaderParam getProtected aKid)
         claims
   case errOrToken of
     Left (err :: JWTError) -> expectationFailure (show err)
@@ -99,7 +99,7 @@ signToken key algorithm claims = do
 signTokenNamingNoKey :: JWK -> Algorithm -> ClaimsSet -> IO SignedJWT
 signTokenNamingNoKey key algorithm claims = do
   errOrToken <-
-    runJOSE (signClaims key (newJWSHeader ((), algorithmJoseAlg algorithm)) claims)
+    runJOSE (signClaims key (newJWSHeader (getProtected, algorithmJoseAlg algorithm)) claims)
   case errOrToken of
     Left (err :: JWTError) -> expectationFailure (show err)
     Right token -> pure token
