@@ -225,11 +225,11 @@ spec = do
 
     it "says what is wrong with something that is not a key set" $
       parseJWKSet (JSON.encode (JSON.object [("keys", JSON.String "not a list")]))
-        `shouldBe` Left "Error in $.keys: parsing [] failed, expected Array, but encountered String"
+        `shouldBe` Left (JWKSetErrorUnparseable "Error in $.keys: parsing [] failed, expected Array, but encountered String")
 
     it "says what is wrong with something that is not JSON" $
       parseJWKSet "not json at all"
-        `shouldBe` Left "Unexpected \"not json at all\", expecting JSON value"
+        `shouldBe` Left (JWKSetErrorUnparseable "Unexpected \"not json at all\", expecting JSON value")
 
   describe "keyFor" $ do
     it "finds the key a token named" $ do

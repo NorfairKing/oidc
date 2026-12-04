@@ -45,7 +45,7 @@ spec = do
   describe "unverifiedIssuer" $ do
     it "reads the issuer a token names" $ do
       (key, _) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "whoever")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "whoever")
       unverifiedIssuer (LB.toStrict (encodeCompact token))
         `shouldBe` Just (Issuer "https://sts.example.com")
 
@@ -59,7 +59,7 @@ spec = do
             other -> other
       errOrToken <-
         runJOSE $
-          signJWT key (newJWSHeader ((), algorithmJoseAlg EdDSA) & kid ?~ HeaderParam () aKid) payload
+          signJWT key (newJWSHeader ((), algorithmJoseAlg AlgorithmEdDSA) & kid ?~ HeaderParam () aKid) payload
       token <- case errOrToken of
         Left (err :: JWTError) -> expectationFailure (show err)
         Right token -> pure token
@@ -74,7 +74,7 @@ spec = do
 
     it "reads no issuer out of a token that names none" $ do
       (key, _) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "whoever" & claimIss .~ Nothing)
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "whoever" & claimIss .~ Nothing)
       unverifiedIssuer (LB.toStrict (encodeCompact token)) `shouldBe` Nothing
 
   describe "renderRefusal" $
@@ -109,7 +109,7 @@ spec = do
   describe "verifyToken" $ do
     it "accepts a token signed with the issuer's EdDSA key" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       verifyToken aVerification publicKey aNow token
         `shouldBe` Right
           Claims
@@ -131,7 +131,7 @@ spec = do
 
     it "accepts a token signed with the issuer's RSA key" $ do
       (key, publicKey) <- generateRSAKeyPair
-      token <- signToken key RS256 (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmRS256 (aClaimsSet "//example.com/sandbox/s1")
       fmap claimsSubject (verifyToken aVerification publicKey aNow token)
         `shouldBe` Right "//example.com/sandbox/s1"
 
@@ -145,7 +145,7 @@ spec = do
             other -> other
       errOrToken <-
         runJOSE $
-          signJWT key (newJWSHeader ((), algorithmJoseAlg EdDSA) & kid ?~ HeaderParam () aKid) payload
+          signJWT key (newJWSHeader ((), algorithmJoseAlg AlgorithmEdDSA) & kid ?~ HeaderParam () aKid) payload
       token <- case errOrToken of
         Left (err :: JWTError) -> expectationFailure (show err)
         Right token -> pure token
@@ -157,7 +157,7 @@ spec = do
     it "says which token it accepted, where the issuer names one" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1" & claimJti ?~ "the-token"
       fmap claimsId (verifyToken aVerification publicKey aNow token)
         `shouldBe` Right (Just "the-token")
@@ -165,7 +165,7 @@ spec = do
     it "says every audience the token was minted for" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1"
             & claimAud ?~ JWT.Audience [aStringOrURI "the-service", aStringOrURI "something-else"]
       fmap claimsAudiences (verifyToken aVerification publicKey aNow token)
@@ -181,7 +181,7 @@ spec = do
             other -> other
       errOrToken <-
         runJOSE $
-          signJWT key (newJWSHeader ((), algorithmJoseAlg EdDSA) & kid ?~ HeaderParam () aKid) payload
+          signJWT key (newJWSHeader ((), algorithmJoseAlg AlgorithmEdDSA) & kid ?~ HeaderParam () aKid) payload
       token <- case errOrToken of
         Left (err :: JWTError) -> expectationFailure (show err)
         Right token -> pure token
@@ -191,7 +191,7 @@ spec = do
     it "refuses a token from another issuer" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1"
             & claimIss ?~ aStringOrURI "https://elsewhere.example.com"
       refusalFor (verifyToken aVerification publicKey aNow token)
@@ -200,7 +200,7 @@ spec = do
     it "refuses a token minted for another audience" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1"
             & claimAud ?~ JWT.Audience [aStringOrURI "somewhere-else"]
       refusalFor (verifyToken aVerification publicKey aNow token)
@@ -211,26 +211,26 @@ spec = do
     it "refuses a token that names no issuer" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1" & claimIss .~ Nothing
       verifyToken aVerification publicKey aNow token `shouldBe` Left RefusalHasNoIssuer
 
     it "refuses a token minted for nobody in particular" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1" & claimAud .~ Nothing
       verifyToken aVerification publicKey aNow token `shouldBe` Left RefusalHasNoAudience
 
     it "refuses an expired token" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       refusalFor (verifyToken aVerification publicKey (addUTCTime 3600 aNow) token)
         `shouldBe` Just "the token does not verify: JWTExpired"
 
     it "refuses a token issued in the future" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       refusalFor (verifyToken aVerification publicKey (addUTCTime (-3600) aNow) token)
         `shouldBe` Just "the token does not verify: JWTIssuedAtFuture"
 
@@ -238,14 +238,14 @@ spec = do
     -- rather than about a clock that is a second out.
     it "accepts a token that expired within the clock skew" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       fmap claimsSubject (verifyToken aVerification publicKey (addUTCTime 330 aNow) token)
         `shouldBe` Right "//example.com/sandbox/s1"
 
     it "refuses a token that lives longer than the issuer is allowed" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1"
             & claimExp ?~ NumericDate (addUTCTime 86400 aNow)
       verifyToken aVerification publicKey aNow token
@@ -253,7 +253,7 @@ spec = do
 
     it "accepts a token that lives exactly as long as the issuer is allowed" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       fmap claimsSubject (verifyToken aVerification publicKey aNow token)
         `shouldBe` Right "//example.com/sandbox/s1"
 
@@ -263,7 +263,7 @@ spec = do
     it "accepts a long-lived token from an issuer with no maximum lifetime" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1"
             & claimExp ?~ NumericDate (addUTCTime 86400 aNow)
       fmap
@@ -279,14 +279,14 @@ spec = do
     it "refuses a token that never expires" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1" & claimExp .~ Nothing
       verifyToken aVerification publicKey aNow token `shouldBe` Left RefusalHasNoLifetime
 
     it "refuses a token that does not say when it was issued" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1" & claimIat .~ Nothing
       verifyToken aVerification publicKey aNow token `shouldBe` Left RefusalHasNoLifetime
 
@@ -296,24 +296,24 @@ spec = do
     it "accepts a token that expires the moment it was issued" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1" & claimExp ?~ NumericDate aNow
       fmap claimsLifetime (verifyToken aVerification publicKey aNow token) `shouldBe` Right 0
 
     it "refuses a token that expired before it was issued" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1"
             & claimExp ?~ NumericDate (addUTCTime (-1) aNow)
       verifyToken aVerification publicKey aNow token `shouldBe` Left RefusalHasNoLifetime
 
     it "refuses a token signed with an algorithm the issuer does not use" $ do
       (key, publicKey) <- generateRSAKeyPair
-      token <- signToken key PS256 (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmPS256 (aClaimsSet "//example.com/sandbox/s1")
       refusalFor
         ( verifyToken
-            aVerification {verificationAlgorithms = RS256 :| []}
+            aVerification {verificationAlgorithms = AlgorithmRS256 :| []}
             publicKey
             aNow
             token
@@ -323,27 +323,27 @@ spec = do
     it "refuses a token signed with another key" $ do
       (key, _) <- generateEdDSAKeyPair
       (_, otherPublicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       refusalFor (verifyToken aVerification otherPublicKey aNow token)
         `shouldBe` Just "the token does not verify: JWSError JWSInvalidSignature"
 
     it "refuses a token with no subject at all" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1" & claimSub .~ Nothing
       verifyToken aVerification publicKey aNow token `shouldBe` Left RefusalHasNoSubject
 
   describe "claimsLifetime" $
     it "is the time between a token being issued and expiring" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       fmap claimsLifetime (verifyToken aVerification publicKey aNow token) `shouldBe` Right 300
 
   describe "decodeToken" $ do
     it "reads a token the issuer signed" $ do
       (key, _) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "whoever")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "whoever")
       fmap tokenKid (decodeToken (LB.toStrict (encodeCompact token)))
         `shouldBe` Right (Just aKid)
 
@@ -354,12 +354,12 @@ spec = do
   describe "tokenKid" $ do
     it "reads the key a token names" $ do
       (key, _) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "whoever")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "whoever")
       tokenKid token `shouldBe` Just aKid
 
     it "reads no key out of a token that names none" $ do
       (key, _) <- generateEdDSAKeyPair
-      errOrToken <- runJOSE (signClaims key (newJWSHeader ((), algorithmJoseAlg EdDSA)) (aClaimsSet "whoever"))
+      errOrToken <- runJOSE (signClaims key (newJWSHeader ((), algorithmJoseAlg AlgorithmEdDSA)) (aClaimsSet "whoever"))
       token <- case errOrToken of
         Left (err :: JWTError) -> expectationFailure (show err)
         Right token -> pure token

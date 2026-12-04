@@ -16,6 +16,7 @@ module OIDC.KeySet
   ( KeySet,
     newKeySet,
     verificationKey,
+    JWKSetError (..),
     parseJWKSet,
 
     -- * Re-exported so that holding a key does not mean depending on jose
@@ -101,11 +102,16 @@ verificationKey fetch keySet mKid = do
                         }
                   pure (keyFor mKid keys)
 
+-- | Why what an issuer published is not a key set: what the JSON parser said
+-- about it.
+data JWKSetError = JWKSetErrorUnparseable !String
+  deriving (Show, Eq)
+
 -- | Read the key set an issuer publishes.
 --
 -- Here so that fetching one does not mean depending on jose to read the
 -- answer. The fetch itself is still the caller's.
-parseJWKSet :: LB.ByteString -> Either String [JWK]
+parseJWKSet :: LB.ByteString -> Either JWKSetError [JWK]
 parseJWKSet body = case JSON.eitherDecode body of
-  Left err -> Left err
+  Left err -> Left (JWKSetErrorUnparseable err)
   Right (JWKSet keys) -> Right keys

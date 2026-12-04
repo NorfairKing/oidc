@@ -34,7 +34,7 @@ oidcE2E = do
 
 e2eSpec :: Manager -> E2ESettings -> Spec
 e2eSpec man E2ESettings {..} = do
-  let issuer = Issuer e2eSettingIssuer
+  let issuer = Issuer e2eSettingsIssuer
 
   -- The audience is the client a token was minted for, which is how dex and
   -- every other issuer name the service a token is meant for.
@@ -44,7 +44,7 @@ e2eSpec man E2ESettings {..} = do
   -- fraction of a second in the future, and with no skew allowed that is a
   -- token refused for the wrong reason.
   let verification =
-        (verificationFor issuer (TokenAudience e2eSettingClientId) (EdDSA :| [RS256]))
+        (verificationFor issuer (TokenAudience e2eSettingsClientId) (AlgorithmEdDSA :| [AlgorithmRS256]))
           { verificationClockSkew = 60
           }
 
@@ -61,7 +61,7 @@ e2eSpec man E2ESettings {..} = do
       jwksURL = do
         body <- fetchDiscoveryDocument man issuer
         case parseDiscovery issuer body of
-          Left err -> expectationFailure err
+          Left err -> expectationFailure (renderDiscoveryError err)
           Right discovery -> pure (discoveryJWKSURL discovery)
 
   -- Counted, so that a test can say the keys came from the issuer over the
@@ -80,26 +80,26 @@ e2eSpec man E2ESettings {..} = do
       tokenFor client =
         fetchIDToken
           man
-          e2eSettingGrant
-          e2eSettingIssuer
+          e2eSettingsGrant
+          e2eSettingsIssuer
           client
-          e2eSettingRedirectURI
-          (e2eSettingUsername, e2eSettingPassword)
+          e2eSettingsRedirectURI
+          (e2eSettingsUsername, e2eSettingsPassword)
 
   let aToken :: IO SB.ByteString
-      aToken = tokenFor (e2eSettingClientId, e2eSettingClientSecret)
+      aToken = tokenFor (e2eSettingsClientId, e2eSettingsClientSecret)
 
   let refusalIn :: Outcome -> Maybe String
       refusalIn = \case
-        Refused refusal -> Just (renderRefusal refusal)
-        NotFederated -> Nothing
-        Accepted _ -> Nothing
+        OutcomeRefused refusal -> Just (renderRefusal refusal)
+        OutcomeNotFederated -> Nothing
+        OutcomeAccepted _ -> Nothing
 
   describe "parseDiscovery" $ do
     it "reads the document this issuer actually serves" $ do
       body <- fetchDiscoveryDocument man issuer
       case parseDiscovery issuer body of
-        Left err -> expectationFailure err
+        Left err -> expectationFailure (renderDiscoveryError err)
         Right discovery -> do
           discoveryIssuer discovery `shouldBe` issuer
           -- Where the keys are has to be a url this test can then fetch, and
@@ -125,16 +125,18 @@ e2eSpec man E2ESettings {..} = do
       now <- getCurrentTime
       outcome <- authenticate federation now token
       case outcome of
-        Accepted claims -> do
+        OutcomeAccepted claims -> do
           claimsIssuer claims `shouldBe` issuer
-          claimsAudiences claims `shouldBe` [TokenAudience e2eSettingClientId]
+          claimsAudiences claims `shouldBe` [TokenAudience e2eSettingsClientId]
           -- The issuer decides what a subject looks like, so this says there
           -- is one rather than what it says.
           claimsSubject claims `shouldNotBe` ""
           -- This issuer was configured to mint short-lived tokens, and a
           -- token nobody bounded the lifetime of is not one.
           claimsLifetime claims `shouldSatisfy` (\lifetime -> lifetime > 0 && lifetime <= 600)
-        other ->
+        other@OutcomeNotFederated ->
+          expectationFailure (unwords ["Expected a token to be accepted, got", show other])
+        other@(OutcomeRefused _) ->
           expectationFailure (unwords ["Expected a token to be accepted, got", show other])
       -- Fetched from the issuer, exactly once.
       readIORef asked `shouldReturn` 1
@@ -155,7 +157,7 @@ e2eSpec man E2ESettings {..} = do
     -- token meant for one service is a credential at every other.
     it "refuses a token this issuer minted for another client" $ do
       url <- jwksURL
-      token <- tokenFor (e2eSettingOtherClientId, e2eSettingOtherClientSecret)
+      token <- tokenFor (e2eSettingsOtherClientId, e2eSettingsOtherClientSecret)
       (_, fetch) <- countedFetch url
       federation <- federationFor [verification] fetch
       now <- getCurrentTime
@@ -171,11 +173,11 @@ e2eSpec man E2ESettings {..} = do
           [ verificationFor
               (Issuer "http://elsewhere.example.com")
               (TokenAudience "whoever")
-              (EdDSA :| [])
+              (AlgorithmEdDSA :| [])
           ]
           fetch
       now <- getCurrentTime
-      authenticate federation now token `shouldReturn` NotFederated
+      authenticate federation now token `shouldReturn` OutcomeNotFederated
       -- An issuer nobody federates with cannot be made to cost a request.
       readIORef asked `shouldReturn` 0
 
@@ -214,7 +216,7 @@ e2eSpec man E2ESettings {..} = do
       -- Ed25519 only, which this issuer does not sign with, so the signature
       -- it did make is one the library will not look at.
       (_, fetch) <- countedFetch url
-      federation <- federationFor [verification {verificationAlgorithms = EdDSA :| []}] fetch
+      federation <- federationFor [verification {verificationAlgorithms = AlgorithmEdDSA :| []}] fetch
       now <- getCurrentTime
       outcome <- authenticate federation now token
       refusalIn outcome `shouldBe` Just "the token does not verify: JWSError JWSNoSignatures"

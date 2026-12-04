@@ -29,16 +29,16 @@ import GHC.Generics (Generic)
 -- the key that verifies as well as the key that signs, so an issuer that
 -- published it in a key set would have published the power to mint tokens.
 data Algorithm
-  = EdDSA
-  | ES256
-  | ES384
-  | ES512
-  | PS256
-  | PS384
-  | PS512
-  | RS256
-  | RS384
-  | RS512
+  = AlgorithmEdDSA
+  | AlgorithmES256
+  | AlgorithmES384
+  | AlgorithmES512
+  | AlgorithmPS256
+  | AlgorithmPS384
+  | AlgorithmPS512
+  | AlgorithmRS256
+  | AlgorithmRS384
+  | AlgorithmRS512
   deriving (Show, Eq, Enum, Bounded, Generic)
 
 instance Validity Algorithm
@@ -60,31 +60,31 @@ allAlgorithms = minBound :| drop 1 [minBound .. maxBound]
 -- | The jose algorithm this is.
 algorithmJoseAlg :: Algorithm -> JWS.Alg
 algorithmJoseAlg = \case
-  EdDSA -> JWS.EdDSA
-  ES256 -> JWS.ES256
-  ES384 -> JWS.ES384
-  ES512 -> JWS.ES512
-  PS256 -> JWS.PS256
-  PS384 -> JWS.PS384
-  PS512 -> JWS.PS512
-  RS256 -> JWS.RS256
-  RS384 -> JWS.RS384
-  RS512 -> JWS.RS512
+  AlgorithmEdDSA -> JWS.EdDSA
+  AlgorithmES256 -> JWS.ES256
+  AlgorithmES384 -> JWS.ES384
+  AlgorithmES512 -> JWS.ES512
+  AlgorithmPS256 -> JWS.PS256
+  AlgorithmPS384 -> JWS.PS384
+  AlgorithmPS512 -> JWS.PS512
+  AlgorithmRS256 -> JWS.RS256
+  AlgorithmRS384 -> JWS.RS384
+  AlgorithmRS512 -> JWS.RS512
 
 -- | The name the JOSE registry gives this algorithm, which is what an issuer
 -- puts in a token header and in its discovery document.
 renderAlgorithm :: Algorithm -> Text
 renderAlgorithm = \case
-  EdDSA -> "EdDSA"
-  ES256 -> "ES256"
-  ES384 -> "ES384"
-  ES512 -> "ES512"
-  PS256 -> "PS256"
-  PS384 -> "PS384"
-  PS512 -> "PS512"
-  RS256 -> "RS256"
-  RS384 -> "RS384"
-  RS512 -> "RS512"
+  AlgorithmEdDSA -> "EdDSA"
+  AlgorithmES256 -> "ES256"
+  AlgorithmES384 -> "ES384"
+  AlgorithmES512 -> "ES512"
+  AlgorithmPS256 -> "PS256"
+  AlgorithmPS384 -> "PS384"
+  AlgorithmPS512 -> "PS512"
+  AlgorithmRS256 -> "RS256"
+  AlgorithmRS384 -> "RS384"
+  AlgorithmRS512 -> "RS512"
 
 -- | The algorithm with this name, if it is one this library will verify.
 --

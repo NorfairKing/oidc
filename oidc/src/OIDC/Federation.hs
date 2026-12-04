@@ -93,9 +93,9 @@ data Outcome
     -- token at all. Nothing was checked and there is nothing to report: a
     -- service that answered differently here would be telling whoever asked
     -- which issuers it trusts.
-    NotFederated
-  | Refused !Refusal
-  | Accepted !Claims
+    OutcomeNotFederated
+  | OutcomeRefused !Refusal
+  | OutcomeAccepted !Claims
   deriving (Show, Eq)
 
 -- | Check a bearer token against the issuers a service federates with.
@@ -110,9 +110,9 @@ authenticate ::
   m Outcome
 authenticate federation now token =
   case unverifiedIssuer token >>= federatedIssuer federation of
-    Nothing -> pure NotFederated
+    Nothing -> pure OutcomeNotFederated
     Just issuer -> case decodeToken token of
-      Left refusal -> pure (Refused refusal)
+      Left refusal -> pure (OutcomeRefused refusal)
       Right signedJWT -> do
         let mKid = tokenKid signedJWT
         mKey <-
@@ -121,8 +121,8 @@ authenticate federation now token =
             (federatedIssuerKeySet issuer)
             mKid
         case mKey of
-          Nothing -> pure (Refused (maybe RefusalNamesNoKey RefusalNamesUnknownKey mKid))
+          Nothing -> pure (OutcomeRefused (maybe RefusalNamesNoKey RefusalNamesUnknownKey mKid))
           Just key ->
             case verifyToken (federatedIssuerVerification issuer) key now signedJWT of
-              Left refusal -> pure (Refused refusal)
-              Right claims -> pure (Accepted claims)
+              Left refusal -> pure (OutcomeRefused refusal)
+              Right claims -> pure (OutcomeAccepted claims)

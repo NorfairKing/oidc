@@ -36,11 +36,22 @@ newtype Issuer = Issuer {unIssuer :: Text}
 -- caller hold a configuration that refuses every token it is ever given and
 -- says nothing about why.
 instance Validity Issuer where
-  validate issuer =
-    genericValidate issuer
-      <> declare
+  validate = validateIssuer
+
+-- A binding of its own so that the mutation dropping 'genericValidate' can be
+-- disabled here alone.
+-- For a newtype over 'Text', 'genericValidate' asks only whether the 'Text'
+-- is valid, which every 'Text' a caller can build is, so no test can tell the
+-- validator without it apart.
+validateIssuer :: Issuer -> Validation
+validateIssuer issuer =
+  mconcat
+    [ genericValidate issuer,
+      declare
         "the issuer is not empty"
         (not (Text.null (unIssuer issuer)))
+    ]
+{-# ANN validateIssuer ("DisableMutation: ListLit" :: String) #-}
 
 instance HasCodec Issuer where
   codec = dimapCodec Issuer unIssuer codec <?> "an issuer, exactly as it spells itself"
@@ -55,11 +66,18 @@ newtype TokenAudience = TokenAudience {unTokenAudience :: Text}
 -- | No issuer mints a token for an empty audience, so an empty one here
 -- accepts nothing, in the same way an empty 'Issuer' does.
 instance Validity TokenAudience where
-  validate audience =
-    genericValidate audience
-      <> declare
+  validate = validateTokenAudience
+
+-- A binding of its own for the same reason as 'validateIssuer'.
+validateTokenAudience :: TokenAudience -> Validation
+validateTokenAudience audience =
+  mconcat
+    [ genericValidate audience,
+      declare
         "the audience is not empty"
         (not (Text.null (unTokenAudience audience)))
+    ]
+{-# ANN validateTokenAudience ("DisableMutation: ListLit" :: String) #-}
 
 instance HasCodec TokenAudience where
   codec =
@@ -98,13 +116,15 @@ data Verification = Verification
 
 instance Validity Verification where
   validate verification =
-    genericValidate verification
-      <> declare
-        "the clock skew is not negative"
-        (verificationClockSkew verification >= 0)
-      <> declare
-        "the maximum token lifetime, where there is one, is positive"
-        (all (> 0) (verificationMaxTokenLifetime verification))
+    mconcat
+      [ genericValidate verification,
+        declare
+          "the clock skew is not negative"
+          (verificationClockSkew verification >= 0),
+        declare
+          "the maximum token lifetime, where there is one, is positive"
+          (all (> 0) (verificationMaxTokenLifetime verification))
+      ]
 
 -- | The settings that say to accept this issuer's tokens for this audience,
 -- and nothing else about them.

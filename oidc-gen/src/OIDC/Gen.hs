@@ -13,16 +13,19 @@ import Data.GenValidity.Time ()
 import OIDC
 import Test.QuickCheck
 
-instance GenValid Algorithm
+instance GenValid Algorithm where
+  genValid = genValidStructurallyWithoutExtraChecking
+  shrinkValid = shrinkValidStructurallyWithoutExtraFiltering
 
 instance GenValid Issuer
 
 instance GenValid TokenAudience
 
-instance GenValid Discovery
+instance GenValid Discovery where
+  genValid = genValidStructurallyWithoutExtraChecking
+  shrinkValid = shrinkValidStructurallyWithoutExtraFiltering
 
 instance GenValid Verification where
-  shrinkValid = shrinkValidStructurally
   genValid = do
     verificationIssuer <- genValid
     verificationAudiences <- genValid

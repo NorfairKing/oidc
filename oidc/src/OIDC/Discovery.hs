@@ -1,5 +1,6 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingVia #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Asking an issuer where its keys are, instead of being told.
@@ -9,7 +10,9 @@
 module OIDC.Discovery
   ( discoveryURL,
     Discovery (..),
+    DiscoveryError (..),
     parseDiscovery,
+    renderDiscoveryError,
   )
 where
 
@@ -82,23 +85,37 @@ advertisedAlgorithmsCodec :: JSONCodec [Algorithm]
 advertisedAlgorithmsCodec =
   dimapCodec (mapMaybe parseAlgorithm) (map renderAlgorithm) codec
 
+-- | Why a discovery document was not believed.
+data DiscoveryError
+  = -- | Not a discovery document, with what the JSON parser said about it.
+    DiscoveryErrorUnparseable !String
+  | -- | The document was fetched for the first issuer and says it belongs to
+    -- the second.
+    DiscoveryErrorOtherIssuer !Issuer !Issuer
+  deriving (Show, Eq)
+
 -- | Read a discovery document, which must be the one belonging to the issuer
 -- it was fetched for.
 --
 -- The issuer is checked rather than taken from the document, because a
 -- document is only evidence about the issuer that served it. Taking its word
 -- would let whatever answered that url nominate the keys to trust.
-parseDiscovery :: Issuer -> LB.ByteString -> Either String Discovery
-parseDiscovery expectedIssuer body = do
-  discovery <- JSON.eitherDecode body
-  if discoveryIssuer discovery /= expectedIssuer
-    then
-      Left $
-        unwords
-          [ "the document at the discovery url of",
-            show (unIssuer expectedIssuer),
-            "says it belongs to",
-            concat [show (unIssuer (discoveryIssuer discovery)), ","],
-            "so it is not that issuer's"
-          ]
-    else Right discovery
+parseDiscovery :: Issuer -> LB.ByteString -> Either DiscoveryError Discovery
+parseDiscovery expectedIssuer body = case JSON.eitherDecode body of
+  Left err -> Left (DiscoveryErrorUnparseable err)
+  Right discovery ->
+    if discoveryIssuer discovery /= expectedIssuer
+      then Left (DiscoveryErrorOtherIssuer expectedIssuer (discoveryIssuer discovery))
+      else Right discovery
+
+renderDiscoveryError :: DiscoveryError -> String
+renderDiscoveryError = \case
+  DiscoveryErrorUnparseable err -> err
+  DiscoveryErrorOtherIssuer expectedIssuer claimedIssuer ->
+    unwords
+      [ "the document at the discovery url of",
+        show (unIssuer expectedIssuer),
+        "says it belongs to",
+        concat [show (unIssuer claimedIssuer), ","],
+        "so it is not that issuer's"
+      ]

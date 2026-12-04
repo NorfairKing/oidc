@@ -69,7 +69,7 @@ fetchIDToken ::
 fetchIDToken man grant issuer client@(clientId, clientSecret) redirectURI credentials = do
   tokenEndpoint <- discoverEndpoint man issuer "token_endpoint"
   body <- case grant of
-    GrantDirectAccess ->
+    E2EGrantDirectAccess ->
       pure
         [ ("grant_type", "password"),
           ("username", TE.encodeUtf8 (fst credentials)),
@@ -79,7 +79,7 @@ fetchIDToken man grant issuer client@(clientId, clientSecret) redirectURI creden
           -- audience.
           ("scope", "openid")
         ]
-    GrantAuthorizationCode -> do
+    E2EGrantAuthorizationCode -> do
       authorizationEndpoint <- discoverEndpoint man issuer "authorization_endpoint"
       code <- fetchAuthorizationCode man authorizationEndpoint clientId redirectURI credentials
       pure

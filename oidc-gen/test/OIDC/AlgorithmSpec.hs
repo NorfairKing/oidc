@@ -3,10 +3,10 @@
 
 module OIDC.AlgorithmSpec (spec) where
 
-import Autodocodec (eitherDecodeJSONViaCodec, toJSONViaCodec)
+import Autodocodec (eitherDecodeJSONViaCodec, parseJSONViaCodec, toJSONViaCodec)
 import qualified Crypto.JOSE.JWA.JWS as JWS
 import qualified Data.Aeson as JSON
-import Data.Either (isLeft)
+import Data.Aeson.Types (parseMaybe)
 import qualified Data.Set as Set
 import OIDC
 import OIDC.Gen ()
@@ -31,9 +31,9 @@ spec = do
     -- end up holding, whatever an issuer advertises or a configuration says.
     it "does not read an unsigned or symmetric algorithm" $
       map
-        (\name -> eitherDecodeJSONViaCodec (JSON.encode (JSON.String name)) :: Either String Algorithm)
+        (\name -> parseMaybe parseJSONViaCodec (JSON.String name) :: Maybe Algorithm)
         ["none", "HS256", "HS384", "HS512"]
-        `shouldSatisfy` all isLeft
+        `shouldBe` [Nothing, Nothing, Nothing, Nothing]
 
   describe "renderAlgorithm" $ do
     it "round-trips with parseAlgorithm" $

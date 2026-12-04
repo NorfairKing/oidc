@@ -67,7 +67,7 @@ aVerification =
   Verification
     { verificationIssuer = Issuer "https://sts.example.com",
       verificationAudiences = TokenAudience "the-service" :| [],
-      verificationAlgorithms = EdDSA :| [RS256],
+      verificationAlgorithms = AlgorithmEdDSA :| [AlgorithmRS256],
       verificationMaxTokenLifetime = Just 300,
       verificationClockSkew = 60
     }

@@ -20,18 +20,18 @@ spec :: Spec
 spec = do
   let refusalIn :: Outcome -> Maybe String
       refusalIn = \case
-        Refused refusal -> Just (renderRefusal refusal)
-        NotFederated -> Nothing
-        Accepted _ -> Nothing
+        OutcomeRefused refusal -> Just (renderRefusal refusal)
+        OutcomeNotFederated -> Nothing
+        OutcomeAccepted _ -> Nothing
 
   let acceptedClaims :: Outcome -> Maybe Claims
       acceptedClaims = \case
-        Accepted claims -> Just claims
-        NotFederated -> Nothing
-        Refused _ -> Nothing
+        OutcomeAccepted claims -> Just claims
+        OutcomeNotFederated -> Nothing
+        OutcomeRefused _ -> Nothing
 
   describe "verificationsByIssuer" $ do
-    let forIssuer issuer = verificationFor (Issuer issuer) (TokenAudience "a") (EdDSA :| [])
+    let forIssuer issuer = verificationFor (Issuer issuer) (TokenAudience "a") (AlgorithmEdDSA :| [])
 
     it "keys the settings by the issuer each is about" $
       verificationsByIssuer [forIssuer "one", forIssuer "two"]
@@ -58,7 +58,7 @@ spec = do
 
     it "accepts a token one of its issuers signed" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       (_, fetch) <- countedFetch (Just [publicKey])
       federation <- federationWith fetch
       outcome <- authenticate federation aNow (LB.toStrict (encodeCompact token))
@@ -69,13 +69,13 @@ spec = do
     it "says nothing about a token from an issuer it does not federate with" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1"
             & claimIss ?~ aStringOrURI "https://elsewhere.example.com"
       (asked, fetch) <- countedFetch (Just [publicKey])
       federation <- federationWith fetch
       outcome <- authenticate federation aNow (LB.toStrict (encodeCompact token))
-      outcome `shouldBe` NotFederated
+      outcome `shouldBe` OutcomeNotFederated
       -- Nothing was checked, so nothing was fetched: an unknown issuer cannot
       -- be made to cost a request.
       readIORef asked `shouldReturn` 0
@@ -84,47 +84,47 @@ spec = do
       (_, fetch) <- countedFetch (Just [])
       federation <- federationWith fetch
       authenticate federation aNow "not a token at all"
-        `shouldReturn` NotFederated
+        `shouldReturn` OutcomeNotFederated
 
     it "says nothing at all when it federates with nobody" $ do
       (key, _) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       federation <- newFederation Map.empty
       authenticate federation aNow (LB.toStrict (encodeCompact token))
-        `shouldReturn` NotFederated
+        `shouldReturn` OutcomeNotFederated
 
     it "refuses a token naming a key its issuer does not publish" $ do
       (key, _) <- generateEdDSAKeyPair
       other <- generateKeyNamed "another-key"
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       (_, fetch) <- countedFetch (Just [other])
       federation <- federationWith fetch
       outcome <- authenticate federation aNow (LB.toStrict (encodeCompact token))
-      outcome `shouldBe` Refused (RefusalNamesUnknownKey "the-key")
+      outcome `shouldBe` OutcomeRefused (RefusalNamesUnknownKey "the-key")
 
     it "refuses a token when its issuer cannot be reached for keys" $ do
       (key, _) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       (_, fetch) <- countedFetch Nothing
       federation <- federationWith fetch
       outcome <- authenticate federation aNow (LB.toStrict (encodeCompact token))
-      outcome `shouldBe` Refused (RefusalNamesUnknownKey "the-key")
+      outcome `shouldBe` OutcomeRefused (RefusalNamesUnknownKey "the-key")
 
     it "refuses a token its issuer signed but that says nothing valid" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       token <-
-        signToken key EdDSA $
+        signToken key AlgorithmEdDSA $
           aClaimsSet "//example.com/sandbox/s1" & claimExp .~ Nothing
       (_, fetch) <- countedFetch (Just [publicKey])
       federation <- federationWith fetch
       outcome <- authenticate federation aNow (LB.toStrict (encodeCompact token))
-      outcome `shouldBe` Refused RefusalHasNoLifetime
+      outcome `shouldBe` OutcomeRefused RefusalHasNoLifetime
 
     -- The payload says which issuer to check against, and the rest of the
     -- token is what fails to decode, so this is the one way into that branch.
     it "refuses something naming one of its issuers that is not a signed JWT" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       payload <- case Text.splitOn "." (TE.decodeUtf8Lenient (LB.toStrict (encodeCompact token))) of
         [_, payload, _] -> pure payload
         _ -> expectationFailure "A signed token has three segments."
@@ -141,7 +141,7 @@ spec = do
     -- can stand in for the one the token was actually refused for.
     it "refuses an expired token its issuer signed" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       (_, fetch) <- countedFetch (Just [publicKey])
       federation <- federationWith fetch
       outcome <-
@@ -153,7 +153,7 @@ spec = do
     -- mean refusing every token such an issuer mints.
     it "accepts a token whose header names no key when its issuer publishes one" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signTokenNamingNoKey key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signTokenNamingNoKey key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       (_, fetch) <- countedFetch (Just [publicKey])
       federation <- federationWith fetch
       outcome <- authenticate federation aNow (LB.toStrict (encodeCompact token))
@@ -162,18 +162,18 @@ spec = do
     it "refuses a token whose header names no key when its issuer publishes two" $ do
       (key, publicKey) <- generateEdDSAKeyPair
       (_, anotherPublicKey) <- generateEdDSAKeyPair
-      token <- signTokenNamingNoKey key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signTokenNamingNoKey key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       (_, fetch) <- countedFetch (Just [publicKey, anotherPublicKey])
       federation <- federationWith fetch
       outcome <- authenticate federation aNow (LB.toStrict (encodeCompact token))
-      outcome `shouldBe` Refused RefusalNamesNoKey
+      outcome `shouldBe` OutcomeRefused RefusalNamesNoKey
 
     -- One fetch for a hundred requests, and the keys stay held: the whole
     -- point of the key set being part of the federation rather than of a
     -- request.
     it "asks an issuer for its keys once across many tokens" $ do
       (key, publicKey) <- generateEdDSAKeyPair
-      token <- signToken key EdDSA (aClaimsSet "//example.com/sandbox/s1")
+      token <- signToken key AlgorithmEdDSA (aClaimsSet "//example.com/sandbox/s1")
       (asked, fetch) <- countedFetch (Just [publicKey])
       federation <- federationWith fetch
       let bytes = LB.toStrict (encodeCompact token)

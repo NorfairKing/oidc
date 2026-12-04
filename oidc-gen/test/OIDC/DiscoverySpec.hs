@@ -53,7 +53,7 @@ spec = do
           Discovery
             { discoveryIssuer = Issuer "https://sts.example.com",
               discoveryJWKSURL = "https://sts.example.com/keys",
-              discoveryAlgorithms = [EdDSA, RS256]
+              discoveryAlgorithms = [AlgorithmEdDSA, AlgorithmRS256]
             }
 
     -- A document is only evidence about the issuer that served it. Taking its
@@ -62,7 +62,10 @@ spec = do
     it "refuses a document that says it belongs to another issuer" $
       parseDiscovery (Issuer "https://elsewhere.example.com") (JSON.encode aDocument)
         `shouldBe` Left
-          "the document at the discovery url of \"https://elsewhere.example.com\" says it belongs to \"https://sts.example.com\", so it is not that issuer's"
+          ( DiscoveryErrorOtherIssuer
+              (Issuer "https://elsewhere.example.com")
+              (Issuer "https://sts.example.com")
+          )
 
     it "leaves out an advertised algorithm it will not verify" $
       fmap
@@ -77,7 +80,7 @@ spec = do
                     object
               other -> other
         )
-        `shouldBe` Right [RS256]
+        `shouldBe` Right [AlgorithmRS256]
 
     it "refuses a document whose advertised algorithms are not names" $
       parseDiscovery
@@ -110,16 +113,29 @@ spec = do
 
     it "says what is wrong with a document that is not JSON" $
       parseDiscovery (Issuer "https://sts.example.com") "not json at all"
-        `shouldBe` Left "Unexpected \"not json at all\", expecting JSON value"
+        `shouldBe` Left (DiscoveryErrorUnparseable "Unexpected \"not json at all\", expecting JSON value")
 
     it "says what is wrong with a document that names no key set" $
       parseDiscovery
         (Issuer "https://sts.example.com")
         (JSON.encode (JSON.object [("issuer", "https://sts.example.com")]))
-        `shouldBe` Left "Error in $: key \"jwks_uri\" not found"
+        `shouldBe` Left (DiscoveryErrorUnparseable "Error in $: key \"jwks_uri\" not found")
 
     it "says what is wrong with a document that names no issuer" $
       parseDiscovery
         (Issuer "https://sts.example.com")
         (JSON.encode (JSON.object [("jwks_uri", "https://sts.example.com/keys")]))
-        `shouldBe` Left "Error in $: key \"issuer\" not found"
+        `shouldBe` Left (DiscoveryErrorUnparseable "Error in $: key \"issuer\" not found")
+
+  describe "renderDiscoveryError" $ do
+    it "names both issuers of a document that belongs to another" $
+      renderDiscoveryError
+        ( DiscoveryErrorOtherIssuer
+            (Issuer "https://elsewhere.example.com")
+            (Issuer "https://sts.example.com")
+        )
+        `shouldBe` "the document at the discovery url of \"https://elsewhere.example.com\" says it belongs to \"https://sts.example.com\", so it is not that issuer's"
+
+    it "says what the JSON parser said about a document it could not read" $
+      renderDiscoveryError (DiscoveryErrorUnparseable "Error in $: key \"issuer\" not found")
+        `shouldBe` "Error in $: key \"issuer\" not found"

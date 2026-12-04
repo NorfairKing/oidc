@@ -56,11 +56,11 @@ spec = do
 
   describe "verificationFor" $ do
     it "accepts only the issuer and audience it was given" $
-      verificationFor (Issuer "https://sts.example.com") (TokenAudience "the-service") (EdDSA :| [])
+      verificationFor (Issuer "https://sts.example.com") (TokenAudience "the-service") (AlgorithmEdDSA :| [])
         `shouldBe` Verification
           { verificationIssuer = Issuer "https://sts.example.com",
             verificationAudiences = TokenAudience "the-service" :| [],
-            verificationAlgorithms = EdDSA :| [],
+            verificationAlgorithms = AlgorithmEdDSA :| [],
             verificationMaxTokenLifetime = Nothing,
             verificationClockSkew = 0
           }
@@ -76,7 +76,7 @@ spec = do
   -- configuration anybody can hold. Asserted here because generating only
   -- valid values never asks whether an invalid one is caught.
   describe "Validity Verification" $ do
-    let aVerification = verificationFor (Issuer "i") (TokenAudience "a") (EdDSA :| [])
+    let aVerification = verificationFor (Issuer "i") (TokenAudience "a") (AlgorithmEdDSA :| [])
 
     it "is invalid with a negative clock skew" $
       shouldBeInvalid aVerification {verificationClockSkew = -1}
@@ -95,3 +95,9 @@ spec = do
 
     it "is valid with no maximum token lifetime at all" $
       shouldBeValid aVerification {verificationMaxTokenLifetime = Nothing}
+
+    it "is invalid with an empty issuer" $
+      shouldBeInvalid aVerification {verificationIssuer = Issuer ""}
+
+    it "is invalid with an empty audience among its audiences" $
+      shouldBeInvalid aVerification {verificationAudiences = TokenAudience "a" :| [TokenAudience ""]}
